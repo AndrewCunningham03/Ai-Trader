@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Paper trading monitor</title>
+<meta name="claude:search" content="A paper-trading monitor that runs three monthly ETF strategies side by side with virtual money: buy and hold, a 10-month trend rule and dual momentum. It shows live portfolio values, current signals, a trade log, a pass-or-fail scorecard fixed in advance and a 22-year backtest with costs, in dollars and euros. Dark green header with large figures and line charts, like a trading dashboard or strategy scorecard.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0d1714);--ink:light-dark(#14201c,#e7eeea);--mut:light-dark(#5b6b65,#9fb0a9);--line:light-dark(#dfe6e2,#24332e);--panel:light-dark(#f3f7f4,#13211d);--g:#00463c;--lime:#e6f5c8;--coral:#ff6f59;--c1:light-dark(#8a9a94,#7d8f88);--c2:light-dark(#00463c,#9be0a6);--c3:light-dark(#2e6f8e,#7fc1e0)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Inter Tight",Inter,sans-serif;line-height:1.08;margin:0}
+h2{font-size:clamp(24px,4vw,32px);margin-bottom:6px}
+.w{max-width:1240px;margin:0 auto;padding:0 20px}
+section{padding:40px 0;border-top:1px solid var(--line)}
+.sub{color:var(--mut);margin:0 0 22px;max-width:68ch}
+.pos{color:light-dark(#0a7a4a,#8fe3a8)}.neg{color:var(--coral)}
+pre,.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px}th,td{text-align:left;padding:10px 8px;border-bottom:1px solid var(--line)}th{color:var(--mut);font-weight:500;font-size:13px}td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mut)}.stack td:empty{display:none}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style><script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<style>
+.hero{background:var(--g);color:#fff;padding:28px 0 34px}
+.top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;font-size:14px;color:var(--lime)}
+.warn{background:var(--coral);color:#1a0b08;padding:4px 10px;border-radius:99px;font-weight:600}
+.tag{background:rgba(230,245,200,.14);border:1px solid rgba(230,245,200,.35);padding:4px 10px;border-radius:99px}
+.hero h1{font-size:clamp(32px,5.4vw,52px);margin:22px 0 10px;max-width:20ch}
+.hero p{color:#cfe3da;margin:0 0 22px;max-width:62ch}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:1px;background:rgba(230,245,200,.25);border:1px solid rgba(230,245,200,.25)}
+.card{background:var(--g);padding:18px}
+.card .k{font-size:14px;color:var(--lime)}
+.card .v{font:700 clamp(30px,4vw,40px)/1.1 "Inter Tight",sans-serif;margin:6px 0 4px}
+.card .d{font-size:14px;color:#cfe3da}
+.card .d b{font-weight:600}.card .up{color:#b9f2c2}.card .dn{color:#ffb3a6}
+.chartbox{margin-top:22px;background:rgba(0,0,0,.18);padding:14px 14px 6px}
+.chartbox h3{font-size:16px;color:var(--lime);font-weight:600;margin-bottom:4px}
+.legend{display:flex;gap:16px;flex-wrap:wrap;font-size:13px;color:#cfe3da;margin:4px 0 6px}
+.legend i{display:inline-block;width:14px;height:3px;vertical-align:middle;margin-right:6px}
+svg.ch{width:100%;height:230px;display:block}
+.empty{color:#cfe3da;font-size:15px;padding:30px 0;text-align:center}
+</style>
+<header class="hero"><div class="w">
+ <div class="top"><span class="tag">Paper money only</span><span id="upd">Loading…</span></div>
+ <h1 id="headline">Does a trading rule beat just holding the index?</h1>
+ <p>Three portfolios, €2,000 of virtual money each, run on the same day-by-day prices. One just holds the S&amp;P 500. Two follow monthly rules. Costs of 0.25% per buy or sell cover spread and currency conversion.</p>
+ <div class="cards" id="cards"></div>
+ <div class="chartbox"><h3>Paper portfolio value, €</h3>
+  <div class="legend" id="lg1"></div>
+  <svg class="ch" id="live" role="img" aria-label="Paper portfolio values over time"></svg>
+  <div class="empty" id="liveEmpty" hidden>The first values are recorded after tonight's US market close (about 21:30 Irish time).</div>
+ </div>
+</div></header>
+
+<style>
+.sig{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:24px}
+.box{background:var(--panel);padding:20px}
+.box h3{font-size:19px;margin-bottom:4px}
+.box .say{font:700 26px/1.2 "Inter Tight",sans-serif;margin:10px 0}
+.bar{display:grid;grid-template-columns:4.5em 1fr 4.5em;align-items:center;gap:10px;margin:8px 0;font-size:14px}
+.bar .t{height:12px;background:var(--line);position:relative}
+.bar .f{position:absolute;top:0;bottom:0;background:var(--c2)}
+.bar .f.neg{background:var(--coral)}
+.bar .z{position:absolute;top:-3px;bottom:-3px;left:50%;width:1px;background:var(--mut)}
+.note{font-size:14px;color:var(--mut);margin:10px 0 0}
+</style>
+<section><div class="w">
+ <h2>What the rules say right now</h2>
+ <p class="sub" id="sigsub">Signals are re-checked on the first trading day of each month, using the previous month's closing prices.</p>
+ <div class="sig">
+  <div class="box"><h3>Trend rule</h3><div class="note">Hold the S&amp;P 500 while it closes above its 10-month average, otherwise hold US government bonds.</div><div class="say" id="trSay">–</div><div id="trBars"></div></div>
+  <div class="box"><h3>Dual momentum</h3><div class="note">Hold whichever of US or international shares rose more over 12 months. If neither rose, hold bonds.</div><div class="say" id="dmSay">–</div><div id="dmBars"></div></div>
+ </div>
+</div></section>
+
+<style>
+.rule{border-left:4px solid var(--coral);background:var(--panel);padding:16px 18px;margin:0 0 22px;max-width:75ch}
+.rule b{font-family:"Inter Tight",sans-serif}
+.score{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:24px}
+.sc{background:var(--panel);padding:20px}
+.sc .st{font:700 22px/1.2 "Inter Tight",sans-serif;margin:6px 0 12px}
+.sc dl{display:grid;grid-template-columns:1fr auto;gap:6px 12px;margin:0;font-size:15px}
+.sc dt{color:var(--mut)}.sc dd{margin:0;text-align:right;font-variant-numeric:tabular-nums}
+.prog{height:8px;background:var(--line);margin:4px 0 10px}.prog i{display:block;height:100%;background:var(--c2)}
+</style>
+<section><div class="w">
+ <h2>Pass or fail: the rule, fixed in advance</h2>
+ <div class="rule"><b>Verdict on 14 December 2027, after 12 months.</b> A trading rule only counts as a win if, <b>with its trading costs doubled</b>, it either finishes ahead of just holding, or finishes less than 1 percentage point behind while its worst fall was at least a third smaller. Otherwise, just holding wins. These terms can't change during the test.</div>
+ <div class="prog" aria-hidden="true"><i id="progBar" style="width:0%"></i></div>
+ <p class="note" id="progTxt" style="margin-top:0">The test starts with tonight's first run.</p>
+ <div class="score" id="score"></div>
+</div></section>
+
+<section><div class="w">
+ <h2>Trade log</h2>
+ <p class="sub">Every virtual buy and sell, with the price used and the cost charged.</p>
+ <div id="trades"><p class="note">No trades yet. The first run opens all three positions at tonight's closing prices.</p></div>
+</div></section>
+
+<style>
+.bt{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,380px),1fr));gap:28px;align-items:start}
+svg.bc{width:100%;height:280px;display:block}
+.legend.d{color:var(--mut)}
+.costs .bar{grid-template-columns:7em 1fr 4.5em}
+.find{font:600 clamp(20px,2.6vw,24px)/1.3 "Inter Tight",sans-serif;max-width:46ch;margin:0 0 18px}
+.find em{font-style:normal;color:var(--coral)}
+</style>
+<section><div class="w">
+ <h2>The backtest: 2004 to 2026</h2>
+ <p class="find" id="find"></p>
+ <div class="bt">
+  <div><div class="legend d" id="lg2"></div><svg class="bc" id="btc" role="img" aria-label="Growth of €2,000 for each strategy, 2004 to 2026, log scale"></svg><p class="note">Growth of 2,000 with dividends reinvested, in US dollar terms, log scale. Monthly data from Alpha Vantage.</p></div>
+  <div>
+   <div class="scroll"><table class="stack" id="stats"></table></div>
+   <h3 style="margin:26px 0 6px;font-size:18px">In euros, 2008 to 2026</h3>
+   <p class="note" style="margin:0 0 8px">What a euro investor actually got, including currency moves. The dollar strengthened over this period, which lifted every result.</p>
+   <div class="scroll"><table class="stack" id="euro"></table></div>
+   <h3 style="margin:26px 0 6px;font-size:18px">Yearly return at different trading costs</h3>
+   <div class="costs" id="costs"></div>
+  </div>
+ </div>
+</div></section>
+
+<section><div class="w">
+ <details><summary style="font-weight:600;cursor:pointer;min-height:44px">How the bot works</summary>
+ <ul class="sub" style="margin-top:12px">
+  <li>Every weekday after the US close, a scheduled run fetches closing prices and the euro–dollar rate, and updates each portfolio's value in euros.</li>
+  <li>On the first trading day of each month it recalculates both signals from the previous month's closes. If a rule's choice changes, it sells and buys at that day's close, charging 0.25% each side.</li>
+  <li>Nothing is ever sent to a broker. No real money is involved.</li>
+  <li>The rules are fixed in advance. Changing them restarts the test.</li>
+ </ul></details>
+ <p class="note">Simulation for learning only, not financial advice. Past results don't predict future ones.</p>
+</div></section>
+
+<script>
+{
+const BT=__BT__;
+const NAMES={hold:"Buy and hold S&P 500",trend:"Trend (10-month average)",dual:"Dual momentum"};
+const SHORT={hold:"Just hold",trend:"Trend rule",dual:"Dual momentum"};
+const COL={hold:"var(--c1)",trend:"var(--c2)",dual:"var(--c3)"};
+const LIVECOL={hold:"#b7c7c0",trend:"#e6f5c8",dual:"#7fc1e0"};
+const ASSET={SPY:"S&P 500 (SPY)",EFA:"International (EFA)",IEF:"US bonds (IEF)"};
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const eur=v=>"€"+Number(v).toLocaleString("en-IE",{minimumFractionDigits:2,maximumFractionDigits:2});
+const pct=(v,d=1)=>(v>=0?"+":"")+(v*100).toFixed(d)+"%";
+const $=id=>document.getElementById(id);
+
+function line(svg,series,opt){
+ const draw=()=>{
+  const W=svg.clientWidth||600,H=svg.clientHeight||230,pl=opt.pl||52,pr=10,pt=10,pb=24;
+  const all=series.flatMap(s=>s.pts.map(p=>p[1]));if(!all.length){svg.innerHTML="";return}
+  const n=Math.max(...series.map(s=>s.pts.length));
+  const tf=opt.log?Math.log:(v=>v);
+  let lo=tf(Math.min(...all)),hi=tf(Math.max(...all));if(hi===lo){hi+=1;lo-=1}
+  const pad=(hi-lo)*.06;lo-=pad;hi+=pad;
+  const x=i=>pl+(W-pl-pr)*(n<2?0.5:i/(n-1)),y=v=>pt+(H-pt-pb)*(1-(tf(v)-lo)/(hi-lo));
+  let g="";
+  const ticks=opt.ticks||[];
+  const tv=ticks.length?ticks:[0,1,2,3].map(k=>{const t=lo+(hi-lo)*(k+.5)/4;return opt.log?Math.exp(t):t});
+  for(const v of tv){if(tf(v)<lo||tf(v)>hi)continue;const yy=y(v);g+=`<line x1="${pl}" x2="${W-pr}" y1="${yy}" y2="${yy}" stroke="${opt.grid}" stroke-width="1"/><text x="${pl-6}" y="${yy+4}" text-anchor="end" font-size="12" fill="${opt.txt}">${esc(opt.fmt(v))}</text>`}
+  const lab=series[0].pts,step=Math.max(1,Math.ceil(lab.length/(W/90)));
+  for(let i=0;i<lab.length;i+=step){g+=`<text x="${x(i)}" y="${H-6}" text-anchor="middle" font-size="12" fill="${opt.txt}">${esc(opt.xl(lab[i][0]))}</text>`}
+  for(const s of series){g+=`<polyline fill="none" stroke="${s.col}" stroke-width="${s.w||2}" stroke-linejoin="round" points="${s.pts.map((p,i)=>x(i).toFixed(1)+","+y(p[1]).toFixed(1)).join(" ")}"/>`;
+   if(s.pts.length===1)g+=`<circle cx="${x(0)}" cy="${y(s.pts[0][1])}" r="4" fill="${s.col}"/>`}
+  svg.innerHTML=g};
+ if(svg._ro)svg._ro.disconnect();
+ const ro=new ResizeObserver(draw);ro.observe(svg);svg._ro=ro;draw();
+}
+
+/* ---------- backtest (static) ---------- */
+const keys=["hold","trend","dual"];
+$("lg2").innerHTML=keys.map(k=>`<span><i style="background:${COL[k]}"></i>${SHORT[k]}</span>`).join("");
+line($("btc"),keys.map(k=>({col:COL[k],pts:BT.curves[NAMES[k]].map(r=>[r[0],r[1]])})),
+ {log:true,ticks:[2000,4000,8000,16000],fmt:v=>(v/1000)+"k",xl:m=>m.slice(0,4),grid:"var(--line)",txt:"var(--mut)",pl:40});
+const P=BT.periods;
+const f=P.full;
+$("find").innerHTML=`Neither rule beat holding the index: <em>${(f[NAMES.trend].cagr*100).toFixed(1)}%</em> and <em>${(f[NAMES.dual].cagr*100).toFixed(1)}%</em> a year against ${(f[NAMES.hold].cagr*100).toFixed(1)}%. What they bought was smaller crashes: a worst fall of ${(f[NAMES.trend].mdd*100).toFixed(0)}% instead of ${(f[NAMES.hold].mdd*100).toFixed(0)}%.`;
+let t=`<thead><tr><th>Period</th><th>Strategy</th><th class="n">Yearly return</th><th class="n">Worst fall</th><th class="n">Sharpe</th><th class="n">Trades</th></tr></thead><tbody>`;
+for(const [pk,lab] of [["first","2004–2014"],["second","2015–2026"],["full","Whole period"]])for(const k of keys){const s=P[pk][NAMES[k]];
+ t+=`<tr><td>${lab}</td><td>${SHORT[k]}</td><td class="n">${(s.cagr*100).toFixed(1)}%</td><td class="n neg">${(s.mdd*100).toFixed(0)}%</td><td class="n">${s.sharpe.toFixed(2)}</td><td class="n">${s.switches}</td></tr>`}
+$("stats").innerHTML=t+"</tbody>";
+const E=BT.euro;
+$("euro").innerHTML=`<thead><tr><th>Strategy</th><th class="n">Yearly return</th><th class="n">At 2× costs</th><th class="n">Worst fall</th></tr></thead><tbody>`+keys.map(k=>{const s=E[NAMES[k]];return `<tr><td>${SHORT[k]}</td><td class="n">${(s.cagr*100).toFixed(1)}%</td><td class="n">${(s.cagr_2x*100).toFixed(1)}%</td><td class="n neg">${(s.mdd*100).toFixed(0)}%</td></tr>`}).join("")+"</tbody>";
+const S=BT.sensitivity,cs=Object.keys(S),mx=Math.max(...cs.flatMap(c=>Object.values(S[c])));
+$("costs").innerHTML=cs.map(c=>`<div style="margin:12px 0 4px;font-size:14px;color:var(--mut)">${(c*100).toFixed(2)}% per buy or sell</div>`+
+ keys.map(k=>{const v=S[c][NAMES[k]];return `<div class="bar"><span>${SHORT[k]}</span><span class="t"><span class="f" style="left:0;width:${(v/mx*100).toFixed(1)}%;background:${COL[k]}"></span></span><span>${(v*100).toFixed(1)}%</span></div>`}).join("")).join("");
+
+/* ---------- signals: start from backtest snapshot, replaced by live state ---------- */
+function signals(s){
+ if(!s)return;
+ $("sigsub").textContent=`Based on the month-end close of ${s.asof}. Signals are re-checked on the first trading day of next month.`;
+ const above=s.spy>s.spy_sma10;
+ $("trSay").textContent=above?"Hold the S&P 500":"Hold bonds";
+ $("trBars").innerHTML=`<div class="note">S&amp;P 500 at ${Number(s.spy).toFixed(2)}, 10-month average ${Number(s.spy_sma10).toFixed(2)}: ${above?"above":"below"} by ${Math.abs((s.spy/s.spy_sma10-1)*100).toFixed(1)}%.</div>`;
+ $("dmSay").textContent="Hold "+(ASSET[s.dual]||s.dual);
+ const r=[["S&P 500",s.spy_12m],["Intl",s.efa_12m],["Bonds",s.ief_12m]],m=Math.max(.05,...r.map(x=>Math.abs(x[1])));
+ $("dmBars").innerHTML=r.map(([l,v])=>{const w=Math.abs(v)/m*50;return `<div class="bar"><span>${l}</span><span class="t"><span class="z"></span><span class="f${v<0?" neg":""}" style="left:${v<0?50-w:50}%;width:${w}%"></span></span><span>${pct(v)}</span></div>`}).join("")+`<div class="note">12-month return to ${esc(s.asof)}</div>`;
+}
+signals(BT.signal);
+
+/* ---------- live data ---------- */
+let ports={},hist=[],tradeRows=[],stateDoc=null;
+const costsOf=(k,upTo)=>tradeRows.filter(r=>r.portfolio===k&&(!upTo||r.date<=upTo)).reduce((a,r)=>a+Number(r.costEUR||0),0);
+const v2x=(k,v,upTo)=>v-costsOf(k,upTo); /* doubling costs = paying every recorded cost once more */
+function maxDD(arr){let pk=-Infinity,m=0;for(const v of arr){pk=Math.max(pk,v);m=Math.min(m,v/pk-1)}return m}
+function score(){
+ const end=new Date("2027-12-14T00:00:00"),start=new Date("2026-12-14T00:00:00"),now=new Date();
+ const done=Math.min(1,Math.max(0,(now-start)/(end-start)));
+ $("progBar").style.width=(done*100).toFixed(1)+"%";
+ if(!hist.length){$("score").innerHTML="";return}
+ const months=(done*12).toFixed(1);
+ $("progTxt").textContent=done>=1?"The test period is over. This is the final verdict.":`${months} of 12 months done. Early numbers swing a lot, so don't read much into them yet.`;
+ const last=hist[hist.length-1],holdV=Number(last.hold),holdR=holdV/2000-1,holdDD=maxDD(hist.map(h=>Number(h.hold)));
+ $("score").innerHTML=["trend","dual"].map(k=>{
+  const v=v2x(k,Number(last[k])),r=v/2000-1,dd=maxDD(hist.map(h=>v2x(k,Number(h[k]),h.date))),gap=(r-holdR)*100;
+  const ahead=gap>0,close=gap>-1&&Math.abs(dd)<=Math.abs(holdDD)*2/3&&holdDD<0;
+  const st=ahead?"Passing: ahead of just holding":close?"Passing: close, with smaller falls":"Failing: just holding is better";
+  return `<div class="sc"><h3>${SHORT[k]}</h3><div class="st" style="color:${ahead||close?"var(--c2)":"var(--coral)"}">${done<1?"So far: ":""}${st}</div><dl>
+   <dt>Return with 2× costs</dt><dd>${pct(r,2)}</dd><dt>Just hold</dt><dd>${pct(holdR,2)}</dd><dt>Gap</dt><dd>${(gap>=0?"+":"")+gap.toFixed(2)} pts</dd>
+   <dt>Worst fall (rule / hold)</dt><dd>${(dd*100).toFixed(1)}% / ${(holdDD*100).toFixed(1)}%</dd><dt>Costs paid so far</dt><dd>${eur(costsOf(k))}</dd></dl></div>`}).join("");
+}
+function runHealth(){
+ if(!stateDoc)return;
+ const u=String(stateDoc.updated||"");
+ const bad=/failed/i.test(u);
+ let missed=false;
+ if(hist.length){const lastD=new Date(hist[hist.length-1].date+"T23:00:00Z");let d=new Date(),n=0;const c=new Date(lastD);
+  while(c<d){c.setUTCDate(c.getUTCDate()+1);const wd=c.getUTCDay();if(wd&&wd<6&&c<d)n++}
+  missed=n>2}
+ $("upd").innerHTML=(bad||missed?`<span class="warn">${bad?"Last run failed":"Runs missed"}</span> `:"")+esc(`Updated ${u}${stateDoc.eurusd?" · €1 = $"+Number(stateDoc.eurusd).toFixed(4):""}`);
+}
+function cards(){
+ $("cards").innerHTML=keys.map(k=>{const p=ports[k];
+  if(!p)return `<div class="card"><div class="k">${SHORT[k]}</div><div class="v">€2,000.00</div><div class="d">Opens at tonight's close</div></div>`;
+  const ch=p.valueEUR/p.startEUR-1;
+  return `<div class="card"><div class="k">${esc(SHORT[k])}</div><div class="v">${eur(p.valueEUR)}</div><div class="d"><b class="${ch>=0?"up":"dn"}">${pct(ch,2)}</b> · holding ${esc(ASSET[p.holding]||p.holding||"cash")}</div><div class="d">With 2× costs: ${eur(v2x(k,p.valueEUR))}</div></div>`}).join("");
+}
+function live(){score();runHealth();
+ $("lg1").innerHTML=keys.map(k=>`<span><i style="background:${LIVECOL[k]}"></i>${SHORT[k]}</span>`).join("");
+ if(!hist.length){$("liveEmpty").hidden=false;$("live").style.display="none";return}
+ $("liveEmpty").hidden=true;$("live").style.display="block";
+ line($("live"),keys.map(k=>({col:LIVECOL[k],w:2.5,pts:hist.map(h=>[h.date,Number(h[k])])})),
+  {fmt:v=>"€"+Math.round(v).toLocaleString("en-IE"),xl:d=>d.slice(5),grid:"rgba(230,245,200,.15)",txt:"#cfe3da",pl:58});
+ const last=hist[hist.length-1],best=keys.reduce((a,b)=>Number(last[a])>=Number(last[b])?a:b);
+ $("headline").textContent=best==="hold"?"So far, just holding the index is winning":`So far, the ${SHORT[best].toLowerCase()} is ahead of just holding`;
+}
+function trades(rows){
+ tradeRows=rows;cards();score();
+ if(!rows.length)return;
+ $("trades").innerHTML=`<div class="scroll"><table class="stack"><thead><tr><th>Date</th><th>Portfolio</th><th>Action</th><th>Asset</th><th class="n">Price $</th><th class="n">Units</th><th class="n">Cost €</th><th>Why</th></tr></thead><tbody>`+
+  rows.map(r=>`<tr><td>${esc(r.date)}</td><td>${esc(SHORT[r.portfolio]||r.portfolio)}</td><td>${esc(r.action)}</td><td>${esc(r.symbol)}</td><td class="n">${Number(r.price).toFixed(2)}</td><td class="n">${Number(r.units).toFixed(4)}</td><td class="n">${Number(r.costEUR).toFixed(2)}</td><td>${esc(r.reason||"")}</td></tr>`).join("")+`</tbody></table></div>`;
+}
+cards();live();
+
+(async()=>{
+ let db=null;try{db=await claude.use("db")}catch(e){}
+ if(!db){$("upd").textContent="Live data unavailable in this view";return}
+ const timer=setTimeout(()=>{if($("upd").textContent==="Loading…")$("upd").textContent="Waiting for the first bot run"},10000);
+ try{
+  db.doc("bot/state").onSnapshot(s=>{clearTimeout(timer);if(!s.exists){$("upd").textContent="Waiting for the first bot run";return}
+   const d=s.data();stateDoc=d;runHealth();
+   if(d.signal)signals(d.signal)},()=>{$("upd").textContent="Couldn't load live data"});
+  db.collection("portfolios").onSnapshot(q=>{ports={};q.docs.forEach(d=>ports[d.id]=d.data());cards()});
+  db.collection("history").orderBy("date").onSnapshot(q=>{hist=q.docs.map(d=>d.data());live()});
+  db.collection("trades").orderBy("seq","desc").limit(500).onSnapshot(q=>trades(q.docs.map(d=>d.data())));
+ }catch(e){$("upd").textContent="Couldn't load live data"}
+})();
+}
+</script>
+</body>
+</html>
