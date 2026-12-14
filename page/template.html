@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Paper trading monitor</title>
-<meta name="claude:search" content="A paper-trading monitor that runs three monthly ETF strategies side by side with virtual money: buy and hold, a 10-month trend rule and dual momentum. It shows live portfolio values, current signals, a trade log, a pass-or-fail scorecard fixed in advance and a 22-year backtest with costs, in dollars and euros. Dark green header with large figures and line charts, like a trading dashboard or strategy scorecard.">
+<meta name="claude:search" content="A paper-trading monitor that runs three monthly ETF strategies side by side with virtual money: buy and hold, a 10-month trend rule and dual momentum. It shows live portfolio values, current signals, a trade log, a pass-or-fail scorecard fixed in advance, a sensitivity table and a 22-year backtest with costs, in dollars and euros. Dark green header with large figures and line charts, like a trading dashboard or strategy scorecard.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
@@ -49,7 +49,7 @@ svg.ch{width:100%;height:230px;display:block}
 <header class="hero"><div class="w">
  <div class="top"><span class="tag">Paper money only</span><span id="upd">Loading…</span></div>
  <h1 id="headline">Does a trading rule beat just holding the index?</h1>
- <p>Three portfolios, €2,000 of virtual money each, run on the same day-by-day prices. One just holds the S&amp;P 500. Two follow monthly rules. Costs of 0.25% per buy or sell cover spread and currency conversion.</p>
+ <p>Three portfolios, €2,000 of virtual money each, run on the same day-by-day prices with dividends reinvested. One just holds the S&amp;P 500. Two follow monthly rules. Costs of 0.25% per buy or sell cover spread and currency conversion.</p>
  <div class="cards" id="cards"></div>
  <div class="chartbox"><h3>Paper portfolio value, €</h3>
   <div class="legend" id="lg1"></div>
@@ -74,7 +74,7 @@ svg.ch{width:100%;height:230px;display:block}
  <h2>What the rules say right now</h2>
  <p class="sub" id="sigsub">Signals are re-checked on the first trading day of each month, using the previous month's closing prices.</p>
  <div class="sig">
-  <div class="box"><h3>Trend rule</h3><div class="note">Hold the S&amp;P 500 while it closes above its 10-month average, otherwise hold US government bonds.</div><div class="say" id="trSay">–</div><div id="trBars"></div></div>
+  <div class="box"><h3>Trend rule</h3><div class="note">Switch to the S&amp;P 500 when it closes more than 2% above its 10-month average, to US government bonds when more than 2% below. In between, keep the current choice.</div><div class="say" id="trSay">–</div><div id="trBars"></div></div>
   <div class="box"><h3>Dual momentum</h3><div class="note">Hold whichever of US or international shares rose more over 12 months. If neither rose, hold bonds.</div><div class="say" id="dmSay">–</div><div id="dmBars"></div></div>
  </div>
 </div></section>
@@ -91,7 +91,8 @@ svg.ch{width:100%;height:230px;display:block}
 </style>
 <section><div class="w">
  <h2>Pass or fail: the rule, fixed in advance</h2>
- <div class="rule"><b>Verdict on 14 December 2027, after 12 months.</b> A trading rule only counts as a win if, <b>with its trading costs doubled</b>, it either finishes ahead of just holding, or finishes less than 1 percentage point behind while its worst fall was at least a third smaller. Otherwise, just holding wins. These terms can't change during the test.</div>
+ <div class="rule"><b>Verdict on 14 December 2027, after 12 months.</b> With <b>trading costs doubled for every portfolio</b>, a rule counts as a win if it finishes ahead of just holding, or less than 1 percentage point behind with a worst fall at least a third smaller. Otherwise, just holding wins. These terms can't change during the test.</div>
+ <p class="note" style="max-width:75ch;margin:-8px 0 18px">Read it as a systems check and an early signal, not proof. On past data, the trend rule passed this test in only 11% of 12-month periods (dual momentum 24%), because in calm years it simply matches holding. The real evidence is the long backtest plus several years of live record.</p>
  <div class="prog" aria-hidden="true"><i id="progBar" style="width:0%"></i></div>
  <p class="note" id="progTxt" style="margin-top:0">The test starts with tonight's first run.</p>
  <div class="score" id="score"></div>
@@ -118,6 +119,10 @@ svg.bc{width:100%;height:280px;display:block}
   <div><div class="legend d" id="lg2"></div><svg class="bc" id="btc" role="img" aria-label="Growth of €2,000 for each strategy, 2004 to 2026, log scale"></svg><p class="note">Growth of 2,000 with dividends reinvested, in US dollar terms, log scale. Monthly data from Alpha Vantage.</p></div>
   <div>
    <div class="scroll"><table class="stack" id="stats"></table></div>
+   <p class="note" id="btnote"></p>
+   <h3 style="margin:26px 0 6px;font-size:18px">How fragile is the trend rule?</h3>
+   <p class="note" style="margin:0 0 8px">Yearly return / worst fall for different average lengths. If one setting looks much better than its neighbours, that's likely luck.</p>
+   <div class="scroll"><table id="variants"></table></div>
    <h3 style="margin:26px 0 6px;font-size:18px">In euros, 2008 to 2026</h3>
    <p class="note" style="margin:0 0 8px">What a euro investor actually got, including currency moves. The dollar strengthened over this period, which lifted every result.</p>
    <div class="scroll"><table class="stack" id="euro"></table></div>
@@ -130,7 +135,7 @@ svg.bc{width:100%;height:280px;display:block}
 <section><div class="w">
  <details><summary style="font-weight:600;cursor:pointer;min-height:44px">How the bot works</summary>
  <ul class="sub" style="margin-top:12px">
-  <li>Every weekday after the US close, a scheduled run fetches closing prices and the euro–dollar rate, and updates each portfolio's value in euros.</li>
+  <li>Every weekday after the US close, a scheduled run fetches closing prices, dividends and the euro–dollar rate, checks them for obvious errors, and updates each portfolio's value in euros. The maths runs in a tested script (bot/paper_step.py in the GitHub repo).</li>
   <li>On the first trading day of each month it recalculates both signals from the previous month's closes. If a rule's choice changes, it sells and buys at that day's close, charging 0.25% each side.</li>
   <li>Nothing is ever sent to a broker. No real money is involved.</li>
   <li>The rules are fixed in advance. Changing them restarts the test.</li>
@@ -141,8 +146,9 @@ svg.bc{width:100%;height:280px;display:block}
 <script>
 {
 const BT=__BT__;
-const NAMES={hold:"Buy and hold S&P 500",trend:"Trend (10-month average)",dual:"Dual momentum"};
+const NAMES={hold:"Buy and hold S&P 500",trend:"Trend (10-month average, 2% band)",dual:"Dual momentum"};
 const SHORT={hold:"Just hold",trend:"Trend rule",dual:"Dual momentum"};
+const num=v=>{const n=Number(v);return Number.isFinite(n)?n:null};
 const COL={hold:"var(--c1)",trend:"var(--c2)",dual:"var(--c3)"};
 const LIVECOL={hold:"#b7c7c0",trend:"#e6f5c8",dual:"#7fc1e0"};
 const ASSET={SPY:"S&P 500 (SPY)",EFA:"International (EFA)",IEF:"US bonds (IEF)"};
@@ -180,8 +186,12 @@ line($("btc"),keys.map(k=>({col:COL[k],pts:BT.curves[NAMES[k]].map(r=>[r[0],r[1]
  {log:true,ticks:[2000,4000,8000,16000],fmt:v=>(v/1000)+"k",xl:m=>m.slice(0,4),grid:"var(--line)",txt:"var(--mut)",pl:40});
 const P=BT.periods;
 const f=P.full;
-$("find").innerHTML=`Neither rule beat holding the index: <em>${(f[NAMES.trend].cagr*100).toFixed(1)}%</em> and <em>${(f[NAMES.dual].cagr*100).toFixed(1)}%</em> a year against ${(f[NAMES.hold].cagr*100).toFixed(1)}%. What they bought was smaller crashes: a worst fall of ${(f[NAMES.trend].mdd*100).toFixed(0)}% instead of ${(f[NAMES.hold].mdd*100).toFixed(0)}%.`;
-let t=`<thead><tr><th>Period</th><th>Strategy</th><th class="n">Yearly return</th><th class="n">Worst fall</th><th class="n">Sharpe</th><th class="n">Trades</th></tr></thead><tbody>`;
+const beat=[NAMES.trend,NAMES.dual].filter(n=>f[n].cagr>f[NAMES.hold].cagr);
+$("find").innerHTML=(beat.length?`${beat.length===2?"Both rules":"One rule"} beat holding. `:"Neither rule beat holding the index: ")+`<em>${(f[NAMES.trend].cagr*100).toFixed(1)}%</em> and <em>${(f[NAMES.dual].cagr*100).toFixed(1)}%</em> a year against ${(f[NAMES.hold].cagr*100).toFixed(1)}%. What they bought was smaller crashes: a worst fall of ${(f[NAMES.trend].mdd*100).toFixed(0)}% instead of ${(f[NAMES.hold].mdd*100).toFixed(0)}%.`;
+$("btnote").textContent=BT.note||"";
+const V=BT.variants||{};
+$("variants").innerHTML=`<thead><tr><th>Average length</th><th class="n">No band</th><th class="n">2% band</th></tr></thead><tbody>`+[6,7,8,9,10,11,12].map(n=>{const a=V[n+"m"],b=V[n+"m_band"];if(!a||!b)return"";return `<tr><td>${n} months</td><td class="n">${(a.cagr*100).toFixed(1)}% / ${(a.mdd*100).toFixed(0)}%</td><td class="n">${(b.cagr*100).toFixed(1)}% / ${(b.mdd*100).toFixed(0)}%</td></tr>`}).join("")+"</tbody>";
+let t=`<thead><tr><th>Period</th><th>Strategy</th><th class="n">Yearly return</th><th class="n">Worst fall</th><th class="n">Sharpe (no risk-free)</th><th class="n">Trades</th></tr></thead><tbody>`;
 for(const [pk,lab] of [["first","2004–2014"],["second","2015–2026"],["full","Whole period"]])for(const k of keys){const s=P[pk][NAMES[k]];
  t+=`<tr><td>${lab}</td><td>${SHORT[k]}</td><td class="n">${(s.cagr*100).toFixed(1)}%</td><td class="n neg">${(s.mdd*100).toFixed(0)}%</td><td class="n">${s.sharpe.toFixed(2)}</td><td class="n">${s.switches}</td></tr>`}
 $("stats").innerHTML=t+"</tbody>";
@@ -196,8 +206,9 @@ function signals(s){
  if(!s)return;
  $("sigsub").textContent=`Based on the month-end close of ${s.asof}. Signals are re-checked on the first trading day of next month.`;
  const above=s.spy>s.spy_sma10;
- $("trSay").textContent=above?"Hold the S&P 500":"Hold bonds";
- $("trBars").innerHTML=`<div class="note">S&amp;P 500 at ${Number(s.spy).toFixed(2)}, 10-month average ${Number(s.spy_sma10).toFixed(2)}: ${above?"above":"below"} by ${Math.abs((s.spy/s.spy_sma10-1)*100).toFixed(1)}%.</div>`;
+ const tgt=s.trend||(above?"SPY":"IEF");
+ $("trSay").textContent=tgt==="SPY"?"Hold the S&P 500":"Hold bonds";
+ $("trBars").innerHTML=`<div class="note">S&amp;P 500 at ${Number(s.spy).toFixed(2)}, 10-month average ${Number(s.spy_sma10).toFixed(2)}: ${above?"above":"below"} by ${Math.abs((s.spy/s.spy_sma10-1)*100).toFixed(1)}%${Math.abs(s.spy/s.spy_sma10-1)<=0.02?", inside the ±2% band, so it keeps its previous choice":""}.</div>`;
  $("dmSay").textContent="Hold "+(ASSET[s.dual]||s.dual);
  const r=[["S&P 500",s.spy_12m],["Intl",s.efa_12m],["Bonds",s.ief_12m]],m=Math.max(.05,...r.map(x=>Math.abs(x[1])));
  $("dmBars").innerHTML=r.map(([l,v])=>{const w=Math.abs(v)/m*50;return `<div class="bar"><span>${l}</span><span class="t"><span class="z"></span><span class="f${v<0?" neg":""}" style="left:${v<0?50-w:50}%;width:${w}%"></span></span><span>${pct(v)}</span></div>`}).join("")+`<div class="note">12-month return to ${esc(s.asof)}</div>`;
@@ -207,7 +218,8 @@ signals(BT.signal);
 /* ---------- live data ---------- */
 let ports={},hist=[],tradeRows=[],stateDoc=null;
 const costsOf=(k,upTo)=>tradeRows.filter(r=>r.portfolio===k&&(!upTo||r.date<=upTo)).reduce((a,r)=>a+Number(r.costEUR||0),0);
-const v2x=(k,v,upTo)=>v-costsOf(k,upTo); /* doubling costs = paying every recorded cost once more */
+const v2xApprox=(k,v,upTo)=>v-costsOf(k,upTo);
+const h2x=(h,k)=>num(h[k+"2x"])??(num(h[k])===null?null:v2xApprox(k,num(h[k]),h.date)); /* doubling costs = paying every recorded cost once more */
 function maxDD(arr){let pk=-Infinity,m=0;for(const v of arr){pk=Math.max(pk,v);m=Math.min(m,v/pk-1)}return m}
 function score(){
  const end=new Date("2027-12-14T00:00:00"),start=new Date("2026-12-14T00:00:00"),now=new Date();
@@ -216,13 +228,13 @@ function score(){
  if(!hist.length){$("score").innerHTML="";return}
  const months=(done*12).toFixed(1);
  $("progTxt").textContent=done>=1?"The test period is over. This is the final verdict.":`${months} of 12 months done. Early numbers swing a lot, so don't read much into them yet.`;
- const last=hist[hist.length-1],holdV=Number(last.hold),holdR=holdV/2000-1,holdDD=maxDD(hist.map(h=>Number(h.hold)));
+ const last=hist[hist.length-1],hs=hist.map(h=>h2x(h,"hold")).filter(v=>v!==null),holdR=hs[hs.length-1]/2000-1,holdDD=maxDD(hs);
  $("score").innerHTML=["trend","dual"].map(k=>{
-  const v=v2x(k,Number(last[k])),r=v/2000-1,dd=maxDD(hist.map(h=>v2x(k,Number(h[k]),h.date))),gap=(r-holdR)*100;
+  const vs=hist.map(h=>h2x(h,k)).filter(v=>v!==null),v=vs[vs.length-1],r=v/2000-1,dd=maxDD(vs),gap=(r-holdR)*100;
   const ahead=gap>0,close=gap>-1&&Math.abs(dd)<=Math.abs(holdDD)*2/3&&holdDD<0;
   const st=ahead?"Passing: ahead of just holding":close?"Passing: close, with smaller falls":"Failing: just holding is better";
   return `<div class="sc"><h3>${SHORT[k]}</h3><div class="st" style="color:${ahead||close?"var(--c2)":"var(--coral)"}">${done<1?"So far: ":""}${st}</div><dl>
-   <dt>Return with 2× costs</dt><dd>${pct(r,2)}</dd><dt>Just hold</dt><dd>${pct(holdR,2)}</dd><dt>Gap</dt><dd>${(gap>=0?"+":"")+gap.toFixed(2)} pts</dd>
+   <dt>Return, 2× costs</dt><dd>${pct(r,2)}</dd><dt>Just hold, 2× costs</dt><dd>${pct(holdR,2)}</dd><dt>Gap</dt><dd>${(gap>=0?"+":"")+gap.toFixed(2)} pts</dd>
    <dt>Worst fall (rule / hold)</dt><dd>${(dd*100).toFixed(1)}% / ${(holdDD*100).toFixed(1)}%</dd><dt>Costs paid so far</dt><dd>${eur(costsOf(k))}</dd></dl></div>`}).join("");
 }
 function runHealth(){
@@ -238,16 +250,16 @@ function runHealth(){
 function cards(){
  $("cards").innerHTML=keys.map(k=>{const p=ports[k];
   if(!p)return `<div class="card"><div class="k">${SHORT[k]}</div><div class="v">€2,000.00</div><div class="d">Opens at tonight's close</div></div>`;
-  const ch=p.valueEUR/p.startEUR-1;
-  return `<div class="card"><div class="k">${esc(SHORT[k])}</div><div class="v">${eur(p.valueEUR)}</div><div class="d"><b class="${ch>=0?"up":"dn"}">${pct(ch,2)}</b> · holding ${esc(ASSET[p.holding]||p.holding||"cash")}</div><div class="d">With 2× costs: ${eur(v2x(k,p.valueEUR))}</div></div>`}).join("");
+  const start=num(p.startEUR)||2000,val=num(p.valueEUR)??start,ch=val/start-1;
+  return `<div class="card"><div class="k">${esc(SHORT[k])}</div><div class="v">${eur(val)}</div><div class="d"><b class="${ch>=0?"up":"dn"}">${pct(ch,2)}</b> · holding ${esc(ASSET[p.holding]||p.holding||"cash")}</div><div class="d">With 2× costs: ${eur(num(p.value2xEUR)??v2xApprox(k,num(p.valueEUR)||0))}</div></div>`}).join("");
 }
 function live(){score();runHealth();
  $("lg1").innerHTML=keys.map(k=>`<span><i style="background:${LIVECOL[k]}"></i>${SHORT[k]}</span>`).join("");
  if(!hist.length){$("liveEmpty").hidden=false;$("live").style.display="none";return}
  $("liveEmpty").hidden=true;$("live").style.display="block";
- line($("live"),keys.map(k=>({col:LIVECOL[k],w:2.5,pts:hist.map(h=>[h.date,Number(h[k])])})),
+ line($("live"),keys.map(k=>({col:LIVECOL[k],w:2.5,pts:hist.filter(h=>num(h[k])!==null).map(h=>[h.date,num(h[k])])})),
   {fmt:v=>"€"+Math.round(v).toLocaleString("en-IE"),xl:d=>d.slice(5),grid:"rgba(230,245,200,.15)",txt:"#cfe3da",pl:58});
- const last=hist[hist.length-1],best=keys.reduce((a,b)=>Number(last[a])>=Number(last[b])?a:b);
+ const last=hist[hist.length-1],best=keys.reduce((a,b)=>(num(last[a])??-1)>=(num(last[b])??-1)?a:b);
  $("headline").textContent=best==="hold"?"So far, just holding the index is winning":`So far, the ${SHORT[best].toLowerCase()} is ahead of just holding`;
 }
 function trades(rows){
@@ -266,9 +278,11 @@ cards();live();
   db.doc("bot/state").onSnapshot(s=>{clearTimeout(timer);if(!s.exists){$("upd").textContent="Waiting for the first bot run";return}
    const d=s.data();stateDoc=d;runHealth();
    if(d.signal)signals(d.signal)},()=>{$("upd").textContent="Couldn't load live data"});
-  db.collection("portfolios").onSnapshot(q=>{ports={};q.docs.forEach(d=>ports[d.id]=d.data());cards()});
-  db.collection("history").orderBy("date").onSnapshot(q=>{hist=q.docs.map(d=>d.data());live()});
-  db.collection("trades").orderBy("seq","desc").limit(500).onSnapshot(q=>trades(q.docs.map(d=>d.data())));
+  const fail=()=>{$("upd").textContent="Couldn't load some live data"};
+  const RUN="2026-12-14",mine=d=>!d.runId||d.runId===RUN;
+  db.collection("portfolios").onSnapshot(q=>{ports={};q.docs.forEach(d=>{if(mine(d.data()))ports[d.id]=d.data()});cards()},fail);
+  db.collection("history").orderBy("date").onSnapshot(q=>{hist=q.docs.map(d=>d.data()).filter(mine);live()},fail);
+  db.collection("trades").orderBy("seq","desc").limit(1000).onSnapshot(q=>trades(q.docs.map(d=>d.data()).filter(mine)),fail);
  }catch(e){$("upd").textContent="Couldn't load live data"}
 })();
 }

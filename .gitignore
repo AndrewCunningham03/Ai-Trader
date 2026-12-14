@@ -9,3 +9,5 @@ live/env.sh
 live/STOP
 live/config.json
 live/*.tmp
+live/state.*.json
+live/bot.lock

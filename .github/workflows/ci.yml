@@ -1,0 +1,17 @@
+name: tests
+on: [push, pull_request]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m unittest discover -s tests -v
+      - run: cd live && python -m unittest -v test_trend_bot.py
+      - run: python build_page.py --check
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - run: node -e "const h=require('fs').readFileSync('page/index.html','utf8');new Function(h.split('<script>').pop().split('</script>')[0])"
