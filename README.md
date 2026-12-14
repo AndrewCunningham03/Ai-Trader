@@ -35,7 +35,11 @@ backtest/backtest.py   Backtest, writes backtest.json
 page/template.html     Monitor page source; build_page.py inserts the backtest data
 page/index.html        Built page, published as a Claude artifact
 bot/daily_run_prompt.md  The instruction the daily scheduled run follows
+live/trend_bot.py      Real-money trend bot for a Trading 212 Invest account (see live/LIVE.md)
+live/test_trend_bot.py Offline tests with a fake broker
 ```
+
+**Real money:** see [live/LIVE.md](live/LIVE.md). Demo account first; live mode is locked until a demo run succeeds.
 
 Rebuild:
 
